@@ -244,6 +244,77 @@
       color: #111111;
     }
 
+    /* 이번 달 합계 */
+    .total-box {
+      margin-bottom: 24px;
+      padding: 16px;
+      border: 3px solid #1a4fa3;
+      border-radius: 14px;
+      background: #eef3fb;
+    }
+
+    .total-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .total-amount {
+      margin: 4px 0 12px;
+      font-size: 32px;
+      font-weight: bold;
+      color: #0d2f66;
+    }
+
+    .total-list,
+    .recent-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-top: 1px solid #8aa3c8;
+    }
+
+    .total-row .amount {
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    /* 최근 산 물건 */
+    .recent-item {
+      padding: 12px 16px;
+      margin-bottom: 10px;
+      border: 2px solid #333333;
+      border-radius: 12px;
+    }
+
+    .recent-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .recent-name {
+      font-weight: bold;
+      word-break: break-all;
+    }
+
+    .recent-price {
+      font-weight: bold;
+      white-space: nowrap;
+    }
+
+    .recent-detail {
+      margin-top: 2px;
+      color: #333333;
+    }
+
     .empty-text {
       padding: 18px 16px;
       border: 2px dashed #555555;
@@ -263,6 +334,12 @@
 <body>
   <main>
     <h1>장보기·택배 목록</h1>
+
+    <section class="total-box">
+      <p class="total-title"><span id="total-month">이번 달</span> 합계</p>
+      <p class="total-amount" id="total-amount">0원</p>
+      <ul class="total-list" id="total-list"></ul>
+    </section>
 
     <p class="section-title">어디서 살까요?</p>
     <div class="store-buttons">
@@ -286,6 +363,11 @@
     <section class="list-section">
       <p class="section-title"><span id="list-store">마트</span>에서 살 물건 (<span id="list-count">0</span>개)</p>
       <ul class="item-list" id="item-list"></ul>
+    </section>
+
+    <section class="list-section">
+      <p class="section-title">최근 산 물건</p>
+      <ul class="recent-list" id="recent-list"></ul>
     </section>
   </main>
 
@@ -591,8 +673,15 @@
       item.price = price;
       item.payment = buying.payment;
 
+      // 산 순서를 알 수 있도록 맨 뒤로 옮긴다
+      var oldIndex = items.indexOf(item);
+      items.splice(oldIndex, 1);
+      items.push(item);
+
       if (!saveItems()) {
         // 저장에 실패하면 원래대로 되돌린다
+        items.pop();
+        items.splice(oldIndex, 0, item);
         item.bought = before.bought;
         item.boughtAt = before.boughtAt;
         item.price = before.price;
@@ -603,6 +692,118 @@
 
       closeBuyPanel();
       renderList();
+      renderTotals();
+      renderRecent();
+    }
+
+    // 12000 → "12,000원"
+    function formatWon(amount) {
+      return Number(amount).toLocaleString('ko-KR') + '원';
+    }
+
+    // "2026-12-18" → "12월 18일"
+    function formatDate(dateText) {
+      var parts = String(dateText).split('-');
+      if (parts.length !== 3) {
+        return '';
+      }
+      return parseInt(parts[1], 10) + '월 ' + parseInt(parts[2], 10) + '일';
+    }
+
+    function isBoughtWithPrice(item) {
+      return item.bought === true && typeof item.price === 'number' && typeof item.boughtAt === 'string';
+    }
+
+    // 이번 달 합계: 구입 날짜가 이번 달인 산 물건만 더한다
+    function renderTotals() {
+      var thisMonth = todayString().slice(0, 7); // "2026-12"
+      var sums = {};
+      PAYMENTS.forEach(function (payment) {
+        sums[payment] = 0;
+      });
+      var total = 0;
+
+      items.forEach(function (item) {
+        if (!isBoughtWithPrice(item) || item.boughtAt.slice(0, 7) !== thisMonth) {
+          return;
+        }
+        total += item.price;
+        if (sums.hasOwnProperty(item.payment)) {
+          sums[item.payment] += item.price;
+        }
+      });
+
+      document.getElementById('total-month').textContent = (new Date().getMonth() + 1) + '월';
+      document.getElementById('total-amount').textContent = formatWon(total);
+
+      var list = document.getElementById('total-list');
+      list.innerHTML = '';
+      PAYMENTS.forEach(function (payment) {
+        var li = document.createElement('li');
+        li.className = 'total-row';
+        var label = document.createElement('span');
+        label.textContent = payment;
+        var amount = document.createElement('span');
+        amount.className = 'amount';
+        amount.textContent = formatWon(sums[payment]);
+        li.appendChild(label);
+        li.appendChild(amount);
+        list.appendChild(li);
+      });
+    }
+
+    var RECENT_COUNT = 10; // 최근 산 물건은 10개까지 보여 준다
+
+    // 최근 산 물건: 구입 날짜가 늦은 것부터, 같은 날이면 나중에 산 것부터
+    function renderRecent() {
+      var bought = [];
+      items.forEach(function (item, index) {
+        if (isBoughtWithPrice(item)) {
+          bought.push({ item: item, index: index });
+        }
+      });
+      bought.sort(function (a, b) {
+        if (a.item.boughtAt !== b.item.boughtAt) {
+          return a.item.boughtAt < b.item.boughtAt ? 1 : -1;
+        }
+        return b.index - a.index;
+      });
+
+      var list = document.getElementById('recent-list');
+      list.innerHTML = '';
+
+      if (bought.length === 0) {
+        var empty = document.createElement('li');
+        empty.className = 'empty-text';
+        empty.textContent = '아직 산 물건이 없어요';
+        list.appendChild(empty);
+        return;
+      }
+
+      bought.slice(0, RECENT_COUNT).forEach(function (entry) {
+        var item = entry.item;
+        var li = document.createElement('li');
+        li.className = 'recent-item';
+
+        var line = document.createElement('div');
+        line.className = 'recent-line';
+        var name = document.createElement('span');
+        name.className = 'recent-name';
+        name.textContent = item.name;
+        var price = document.createElement('span');
+        price.className = 'recent-price';
+        price.textContent = formatWon(item.price);
+        line.appendChild(name);
+        line.appendChild(price);
+
+        var detail = document.createElement('div');
+        detail.className = 'recent-detail';
+        detail.textContent = formatDate(item.boughtAt) + ' · ' + (item.payment || '');
+
+        li.appendChild(line);
+        li.appendChild(detail);
+        list.appendChild(li);
+      });
     }
 
     var nameInput = document.getElementById('item-name');
@@ -686,6 +887,8 @@
     // 처음 열 때 저장된 목록 불러오기
     items = loadItems();
     selectStore(currentStore);
+    renderTotals();
+    renderRecent();
   </script>
 </body>
 </html>
