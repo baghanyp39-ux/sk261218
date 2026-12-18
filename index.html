@@ -315,6 +315,47 @@
       color: #333333;
     }
 
+    /* 택배 상태 */
+    .delivery-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .delivery-label {
+      font-weight: bold;
+    }
+
+    .delivery-button {
+      min-height: 48px;
+      padding: 0 16px;
+      border: 2px solid #8a4b00;
+      border-radius: 12px;
+      background: #fff4e5;
+      color: #6b3a00;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .delivery-done {
+      display: inline-flex;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 12px;
+      background: #1a7f37;
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .delivery-hint {
+      width: 100%;
+      color: #333333;
+    }
+
     .empty-text {
       padding: 18px 16px;
       border: 2px dashed #555555;
@@ -507,6 +548,10 @@
 
         li.appendChild(top);
 
+        if (item.store === '인터넷') {
+          li.appendChild(makeDeliveryRow(item));
+        }
+
         if (isOpen) {
           li.appendChild(makeBuyPanel(item));
         }
@@ -618,6 +663,71 @@
       if (input) {
         input.focus();
       }
+    }
+
+    // 택배 상태 순서. 처음(null)은 "주문 전"으로 보여 준다.
+    var DELIVERY_STEPS = [null, '주문함', '배송 중', '도착'];
+
+    function deliveryText(status) {
+      return status ? status : '주문 전';
+    }
+
+    // 인터넷 물건의 택배 상태 줄 만들기
+    function makeDeliveryRow(item) {
+      var row = document.createElement('div');
+      row.className = 'delivery-row';
+
+      var label = document.createElement('span');
+      label.className = 'delivery-label';
+      label.textContent = '택배 상태:';
+      row.appendChild(label);
+
+      var step = DELIVERY_STEPS.indexOf(item.delivery);
+      if (step === -1) {
+        step = 0; // 알 수 없는 값이면 "주문 전"으로 본다
+      }
+
+      if (step === DELIVERY_STEPS.length - 1) {
+        // 도착하면 더 바뀌지 않는다
+        var done = document.createElement('span');
+        done.className = 'delivery-done';
+        done.textContent = '도착';
+        row.appendChild(done);
+        return row;
+      }
+
+      var next = DELIVERY_STEPS[step + 1];
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'delivery-button';
+      button.textContent = deliveryText(DELIVERY_STEPS[step]);
+      button.setAttribute('aria-label', '택배 상태 ' + deliveryText(DELIVERY_STEPS[step]) + ', 누르면 ' + next + '으로 바뀌어요');
+      button.addEventListener('click', function () {
+        changeDelivery(item.id, next);
+      });
+      row.appendChild(button);
+
+      var hint = document.createElement('span');
+      hint.className = 'delivery-hint';
+      hint.textContent = '누르면 "' + next + '"으로 바뀌어요';
+      row.appendChild(hint);
+
+      return row;
+    }
+
+    function changeDelivery(itemId, next) {
+      var item = items.find(function (it) {
+        return it.id === itemId;
+      });
+      if (!item) {
+        return;
+      }
+      var before = item.delivery;
+      item.delivery = next;
+      if (!saveItems()) {
+        item.delivery = before;
+      }
+      renderList();
     }
 
     function closeBuyPanel() {
