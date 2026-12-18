@@ -133,6 +133,117 @@
       word-break: break-all;
     }
 
+    .item-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .item-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .bought-button {
+      flex-shrink: 0;
+      min-width: 96px;
+      min-height: 52px;
+      padding: 0 14px;
+      border: none;
+      border-radius: 12px;
+      background: #1a4fa3;
+      color: #ffffff;
+      font-size: 19px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    /* 샀어요를 누르면 나오는 칸 */
+    .buy-panel {
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 2px solid #333333;
+    }
+
+    .buy-panel label,
+    .buy-panel .panel-label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+
+    .price-input {
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 14px;
+      border: 2px solid #555555;
+      border-radius: 10px;
+      font-size: 20px;
+      color: #111111;
+      background: #ffffff;
+    }
+
+    .price-input::placeholder {
+      color: #555555;
+      opacity: 1;
+    }
+
+    .price-input:focus {
+      outline: 3px solid #1a4fa3;
+      border-color: #1a4fa3;
+    }
+
+    .payment-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .payment-button {
+      min-height: 52px;
+      border: 2px solid #1a4fa3;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #1a4fa3;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .payment-button.selected {
+      background: #1a4fa3;
+      color: #ffffff;
+    }
+
+    .panel-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .save-button,
+    .cancel-button {
+      flex: 1;
+      min-height: 56px;
+      border-radius: 12px;
+      font-size: 20px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .save-button {
+      border: none;
+      background: #1a7f37;
+      color: #ffffff;
+    }
+
+    .cancel-button {
+      border: 2px solid #333333;
+      background: #ffffff;
+      color: #111111;
+    }
+
     .empty-text {
       padding: 18px 16px;
       border: 2px dashed #555555;
@@ -182,7 +293,17 @@
     var STORAGE_KEY = 'shopping-list-v1';
 
     // 앱이 기억하는 내용
+    var PAYMENTS = ['내 카드', '남편 카드', '체크카드', '상품권', '현금'];
+
     var items = [];          // 적어 둔 물건 전체
+
+    // 샀어요를 누른 물건의 입력 상태
+    var buying = {
+      itemId: null,   // 지금 펼친 물건
+      price: '',      // 적고 있는 금액
+      payment: null,  // 고른 결제 방법
+      message: ''     // 빨간 안내 문구
+    };
     var currentStore = '마트'; // 지금 고른 구입처
 
     var messageBox = document.getElementById('message');
@@ -221,6 +342,7 @@
     // 구입처 버튼 누르기
     function selectStore(store) {
       currentStore = store;
+      closeBuyPanel();
       var buttons = document.querySelectorAll('.store-button');
       for (var i = 0; i < buttons.length; i++) {
         var isSelected = buttons[i].getAttribute('data-store') === store;
@@ -268,20 +390,219 @@
         var li = document.createElement('li');
         li.className = 'item';
 
+        var top = document.createElement('div');
+        top.className = 'item-top';
+
+        var text = document.createElement('div');
+        text.className = 'item-text';
+
         var name = document.createElement('div');
         name.className = 'item-name';
         name.textContent = item.name;
-        li.appendChild(name);
+        text.appendChild(name);
 
         if (item.memo) {
           var memo = document.createElement('div');
           memo.className = 'item-memo';
           memo.textContent = '메모: ' + item.memo;
-          li.appendChild(memo);
+          text.appendChild(memo);
+        }
+
+        top.appendChild(text);
+
+        var isOpen = buying.itemId === item.id;
+
+        if (!isOpen) {
+          var boughtButton = document.createElement('button');
+          boughtButton.type = 'button';
+          boughtButton.className = 'bought-button';
+          boughtButton.textContent = '샀어요';
+          boughtButton.addEventListener('click', function () {
+            openBuyPanel(item.id);
+          });
+          top.appendChild(boughtButton);
+        }
+
+        li.appendChild(top);
+
+        if (isOpen) {
+          li.appendChild(makeBuyPanel(item));
         }
 
         list.appendChild(li);
       });
+    }
+
+    // 금액·결제 방법을 적는 칸 만들기
+    function makeBuyPanel(item) {
+      var panel = document.createElement('div');
+      panel.className = 'buy-panel';
+
+      var priceId = 'price-' + item.id;
+      var priceLabel = document.createElement('label');
+      priceLabel.setAttribute('for', priceId);
+      priceLabel.textContent = '얼마였나요?';
+      panel.appendChild(priceLabel);
+
+      var priceInput = document.createElement('input');
+      priceInput.type = 'text';
+      priceInput.id = priceId;
+      priceInput.className = 'price-input';
+      priceInput.setAttribute('inputmode', 'numeric');
+      priceInput.setAttribute('autocomplete', 'off');
+      priceInput.placeholder = '예: 12000';
+      priceInput.value = buying.price;
+      priceInput.addEventListener('input', function () {
+        buying.price = priceInput.value;
+        setPanelMessage('');
+      });
+      panel.appendChild(priceInput);
+
+      var message = document.createElement('p');
+      message.className = 'message';
+      message.id = 'buy-message';
+      message.setAttribute('role', 'alert');
+      message.textContent = buying.message;
+      panel.appendChild(message);
+
+      var paymentLabel = document.createElement('span');
+      paymentLabel.className = 'panel-label';
+      paymentLabel.textContent = '무엇으로 냈나요?';
+      panel.appendChild(paymentLabel);
+
+      var paymentBox = document.createElement('div');
+      paymentBox.className = 'payment-buttons';
+      PAYMENTS.forEach(function (payment) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'payment-button';
+        var selected = buying.payment === payment;
+        if (selected) {
+          button.classList.add('selected');
+        }
+        button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        button.textContent = payment;
+        button.addEventListener('click', function () {
+          buying.payment = payment;
+          buying.message = '';
+          renderList();
+        });
+        paymentBox.appendChild(button);
+      });
+      panel.appendChild(paymentBox);
+
+      var actions = document.createElement('div');
+      actions.className = 'panel-actions';
+
+      var cancelButton = document.createElement('button');
+      cancelButton.type = 'button';
+      cancelButton.className = 'cancel-button';
+      cancelButton.textContent = '취소';
+      cancelButton.addEventListener('click', function () {
+        closeBuyPanel();
+        renderList();
+      });
+      actions.appendChild(cancelButton);
+
+      var saveButton = document.createElement('button');
+      saveButton.type = 'button';
+      saveButton.className = 'save-button';
+      saveButton.textContent = '저장';
+      saveButton.addEventListener('click', function () {
+        saveBought(item.id);
+      });
+      actions.appendChild(saveButton);
+
+      panel.appendChild(actions);
+      return panel;
+    }
+
+    function setPanelMessage(text) {
+      buying.message = text;
+      var box = document.getElementById('buy-message');
+      if (box) {
+        box.textContent = text;
+      }
+    }
+
+    function openBuyPanel(itemId) {
+      buying.itemId = itemId;
+      buying.price = '';
+      buying.payment = null;
+      buying.message = '';
+      showMessage('');
+      renderList();
+      var input = document.getElementById('price-' + itemId);
+      if (input) {
+        input.focus();
+      }
+    }
+
+    function closeBuyPanel() {
+      buying.itemId = null;
+      buying.price = '';
+      buying.payment = null;
+      buying.message = '';
+    }
+
+    // "12,000원" → 12000. 숫자로 바꿀 수 없으면 null
+    function parsePrice(text) {
+      var cleaned = String(text).replace(/[,원\s]/g, '');
+      if (!/^[0-9]+$/.test(cleaned)) {
+        return null;
+      }
+      return parseInt(cleaned, 10);
+    }
+
+    // 저장 버튼 누르기: 구입 완료로 바꾸기
+    function saveBought(itemId) {
+      var price = parsePrice(buying.price);
+      if (price === null) {
+        setPanelMessage('금액을 숫자로 적어 주세요');
+        var input = document.getElementById('price-' + itemId);
+        if (input) {
+          input.focus();
+        }
+        return;
+      }
+      if (!buying.payment) {
+        setPanelMessage('결제 방법을 골라 주세요');
+        return;
+      }
+
+      var item = items.find(function (it) {
+        return it.id === itemId;
+      });
+      if (!item) {
+        closeBuyPanel();
+        renderList();
+        return;
+      }
+
+      var before = {
+        bought: item.bought,
+        boughtAt: item.boughtAt,
+        price: item.price,
+        payment: item.payment
+      };
+
+      item.bought = true;
+      item.boughtAt = todayString();
+      item.price = price;
+      item.payment = buying.payment;
+
+      if (!saveItems()) {
+        // 저장에 실패하면 원래대로 되돌린다
+        item.bought = before.bought;
+        item.boughtAt = before.boughtAt;
+        item.price = before.price;
+        item.payment = before.payment;
+        setPanelMessage('저장하지 못했어요. 다시 시도해 주세요');
+        return;
+      }
+
+      closeBuyPanel();
+      renderList();
     }
 
     var nameInput = document.getElementById('item-name');
