@@ -102,6 +102,45 @@
       cursor: pointer;
     }
 
+    /* 살 물건 목록 */
+    .list-section {
+      margin-top: 28px;
+    }
+
+    .item-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .item {
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      border: 2px solid #333333;
+      border-radius: 12px;
+      background: #f7f7f7;
+    }
+
+    .item-name {
+      font-size: 20px;
+      font-weight: bold;
+      word-break: break-all;
+    }
+
+    .item-memo {
+      margin-top: 4px;
+      color: #333333;
+      word-break: break-all;
+    }
+
+    .empty-text {
+      padding: 18px 16px;
+      border: 2px dashed #555555;
+      border-radius: 12px;
+      color: #333333;
+      text-align: center;
+    }
+
     .message {
       min-height: 27px;
       margin: 8px 0 0;
@@ -132,6 +171,11 @@
     </div>
     <button type="button" class="add-button" id="add-button">추가</button>
     <p class="message" id="message" role="alert"></p>
+
+    <section class="list-section">
+      <p class="section-title"><span id="list-store">마트</span>에서 살 물건 (<span id="list-count">0</span>개)</p>
+      <ul class="item-list" id="item-list"></ul>
+    </section>
   </main>
 
   <script>
@@ -185,7 +229,131 @@
       }
       document.getElementById('current-store').textContent = store;
       showMessage('');
+      renderList();
     }
+
+    // 오늘 날짜를 휴대폰 시각 기준으로 "YYYY-MM-DD"로 만들기
+    function todayString() {
+      var now = new Date();
+      var month = String(now.getMonth() + 1).padStart(2, '0');
+      var day = String(now.getDate()).padStart(2, '0');
+      return now.getFullYear() + '-' + month + '-' + day;
+    }
+
+    function makeId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    }
+
+    // 지금 고른 구입처의 사지 않은 물건 보여 주기
+    function renderList() {
+      var list = document.getElementById('item-list');
+      list.innerHTML = '';
+
+      var toBuy = items.filter(function (item) {
+        return item.store === currentStore && !item.bought;
+      });
+
+      document.getElementById('list-store').textContent = currentStore;
+      document.getElementById('list-count').textContent = toBuy.length;
+
+      if (toBuy.length === 0) {
+        var empty = document.createElement('li');
+        empty.className = 'empty-text';
+        empty.textContent = '아직 적은 물건이 없어요';
+        list.appendChild(empty);
+        return;
+      }
+
+      toBuy.forEach(function (item) {
+        var li = document.createElement('li');
+        li.className = 'item';
+
+        var name = document.createElement('div');
+        name.className = 'item-name';
+        name.textContent = item.name;
+        li.appendChild(name);
+
+        if (item.memo) {
+          var memo = document.createElement('div');
+          memo.className = 'item-memo';
+          memo.textContent = '메모: ' + item.memo;
+          li.appendChild(memo);
+        }
+
+        list.appendChild(li);
+      });
+    }
+
+    var nameInput = document.getElementById('item-name');
+    var memoInput = document.getElementById('item-memo');
+
+    // 추가 버튼 누르기
+    function addItem() {
+      var name = nameInput.value.trim();
+      var memo = memoInput.value.trim().slice(0, 20);
+
+      if (name === '') {
+        showMessage('상품명을 적어 주세요');
+        nameInput.focus();
+        return;
+      }
+
+      // 아직 사지 않은 물건 중에 같은 이름이 있으면 막기 (모든 구입처)
+      var exists = items.some(function (item) {
+        return !item.bought && String(item.name).trim() === name;
+      });
+      if (exists) {
+        showMessage('이미 있어요');
+        nameInput.focus();
+        return;
+      }
+
+      var newItem = {
+        id: makeId(),
+        name: name,
+        store: currentStore,
+        memo: memo,
+        createdAt: todayString(),
+        bought: false,
+        boughtAt: null,
+        price: null,
+        payment: null,
+        delivery: null
+      };
+
+      items.push(newItem);
+      if (!saveItems()) {
+        items.pop(); // 저장에 실패하면 화면에도 넣지 않는다
+        return;
+      }
+
+      showMessage('');
+      nameInput.value = '';
+      memoInput.value = '';
+      renderList();
+      nameInput.focus();
+    }
+
+    document.getElementById('add-button').addEventListener('click', addItem);
+
+    // 입력칸에서 키보드의 완료(엔터)를 눌러도 추가되게 하기
+    nameInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        addItem();
+      }
+    });
+    memoInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        addItem();
+      }
+    });
+
+    // 다시 적기 시작하면 안내 문구 지우기
+    nameInput.addEventListener('input', function () {
+      showMessage('');
+    });
 
     var storeButtons = document.querySelectorAll('.store-button');
     for (var i = 0; i < storeButtons.length; i++) {
